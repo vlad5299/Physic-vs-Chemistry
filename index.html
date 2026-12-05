@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Физика vs Химия 2.5D — Битва за Истину</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #070b14; color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    #game-wrap {
+      position: relative; width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, #0f172a 0%, #050811 100%);
+    }
+    canvas#view {
+      width: 100%; height: 100%; display: block;
+      image-rendering: pixelated;
+    }
+
+    /* HUD */
+    .hud-top {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; gap: 10px; z-index: 10;
+    }
+    .hud-panel {
+      background: rgba(10, 15, 28, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px; padding: 10px 14px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      max-width: 340px;
+    }
+    .hud-title {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+      color: #38bdf8; font-weight: 700; margin-bottom: 4px;
+    }
+    .quest-text { font-size: 13px; line-height: 1.35; color: #f1f5f9; font-weight: 500; }
+    .quest-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+
+    .stats-row {
+      display: flex; align-items: center; gap: 12px; margin-top: 6px; font-size: 12px;
+    }
+    .bar-wrap {
+      flex: 1; height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.1); min-width: 80px;
+    }
+    .bar-fill-hp { height: 100%; background: linear-gradient(90deg, #ef4444, #22c55e); transition: width 0.2s; }
+    .bar-fill-en { height: 100%; background: linear-gradient(90deg, #0ea5e9, #a855f7); transition: width 0.2s; }
+
+    .hud-right {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+      pointer-events: auto;
+    }
+    .minimap-box {
+      background: rgba(10, 15, 28, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px; padding: 4px;
+    }
+    canvas#minimap { display: block; border-radius: 6px; }
+    .top-btns { display: flex; gap: 6px; }
+    .icon-btn {
+      background: rgba(15, 23, 42, 0.88); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .icon-btn:hover { background: rgba(30, 41, 59, 0.95); border-color: #38bdf8; }
+
+    /* Interaction Prompt */
+    #interact-hint {
+      position: absolute; bottom: 130px; left: 50%; transform: translateX(-50%);
+      background: rgba(14, 165, 233, 0.92); color: #fff;
+      padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.45);
+      pointer-events: none; display: none; z-index: 12;
+      white-space: nowrap;
+    }
+
+    /* Toast */
+    #toast {
+      position: absolute; top: 90px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94); border: 1px solid #38bdf8;
+      color: #f8fafc; padding: 8px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; z-index: 25;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s;
+      text-align: center; max-width: 85vw;
+    }
+    #toast.show { opacity: 1; }
+
+    /* Boss Bar */
+    #boss-bar-wrap {
+      position: absolute; top: 82px; left: 50%; transform: translateX(-50%);
+      width: min(360px, 80vw); background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #a855f7; border-radius: 10px; padding: 6px 12px;
+      display: none; z-index: 11; pointer-events: none;
+    }
+    .boss-name { font-size: 11px; font-weight: 700; color: #e879f9; text-align: center; margin-bottom: 4px; text-transform: uppercase; }
+    .boss-track { height: 9px; background: #1e293b; border-radius: 99px; overflow: hidden; }
+    .boss-fill { height: 100%; background: linear-gradient(90deg, #9333ea, #ec4899); width: 100%; transition: width 0.2s; }
+
+    /* Touch Controls */
+    #touch-controls {
+      position: absolute; bottom: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 15;
+    }
+    .dpad {
+      display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(2, 48px);
+      gap: 6px; pointer-events: auto;
+    }
+    .t-btn {
+      background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e2e8f0; border-radius: 12px; font-size: 18px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: none;
+      backdrop-filter: blur(4px);
+    }
+    .t-btn:active, .t-btn.active { background: rgba(56, 189, 248, 0.45); transform: scale(0.95); }
+    .action-pad {
+      display: flex; gap: 10px; pointer-events: auto;
+    }
+    .act-btn {
+      width: 64px; height: 64px; border-radius: 50%;
+      font-size: 12px; font-weight: 800; text-transform: uppercase;
+      border: 2px solid rgba(255,255,255,0.35); color: #fff;
+      cursor: pointer; touch-action: none;
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    }
+    .act-fire { background: linear-gradient(135deg, #0284c7, #6366f1); }
+    .act-use { background: linear-gradient(135deg, #059669, #10b981); }
+    .act-btn:active { transform: scale(0.93); }
+
+    /* Cutscene & Modal Overlay */
+    .overlay {
+      position: absolute; inset: 0; background: rgba(4, 7, 15, 0.88);
+      backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 30; padding: 16px;
+    }
+    .hidden { display: none !important; }
+    .modal-card {
+      width: min(560px, 95vw);
+      background: linear-gradient(160deg, #0f172a 0%, #111827 100%);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 18px; padding: 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+    }
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 99px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      background: rgba(56, 189, 248, 0.16); color: #38bdf8; margin-bottom: 10px;
+    }
+    .modal-title { font-size: 22px; font-weight: 800; color: #f8fafc; margin-bottom: 10px; line-height: 1.25; }
+    .speaker-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .portrait {
+      width: 64px; height: 64px; border-radius: 12px;
+      border: 2px solid rgba(56, 189, 248, 0.5);
+      background: #1e293b; flex-shrink: 0; image-rendering: pixelated;
+    }
+    .speaker-name { font-size: 14px; font-weight: 700; color: #38bdf8; margin-bottom: 2px; }
+    .speaker-role { font-size: 11px; color: #94a3b8; }
+    .dialogue-box {
+      background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 14px 16px; font-size: 15px; line-height: 1.55;
+      color: #e2e8f0; min-height: 86px; margin-bottom: 16px;
+    }
+    .modal-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      color: #fff; border: none; border-radius: 10px;
+      padding: 10px 20px; font-size: 14px; font-weight: 700; cursor: pointer;
+      transition: filter 0.15s, transform 0.1s;
+    }
+    .btn-primary:hover { filter: brightness(1.12); }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-secondary {
+      background: transparent; color: #94a3b8;
+      border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px;
+      padding: 9px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-secondary:hover { color: #f8fafc; border-color: #94a3b8; }
+
+    .controls-hint {
+      font-size: 12px; color: #94a3b8; margin-top: 12px; line-height: 1.5;
+      border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px;
+    }
+    .stat-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0;
+    }
+    .stat-box {
+      background: rgba(30, 41, 59, 0.65); border-radius: 10px; padding: 10px; text-align: center;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .stat-val { font-size: 20px; font-weight: 800; color: #38bdf8; }
+    .stat-lbl { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+    @media (max-width: 640px) {
+      .hud-panel { padding: 7px 10px; max-width: 210px; }
+      .quest-text { font-size: 11.5px; }
+      .dpad { grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(2, 42px); }
+      .act-btn { width: 56px; height: 56px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="view"></canvas>
+
+  <!-- HUD -->
+  <div class="hud-top">
+    <div class="hud-panel">
+      <div class="hud-title" id="quest-stage">Квест 1/3</div>
+      <div class="quest-text" id="quest-desc">Загрузка...</div>
+      <div class="quest-sub" id="quest-sub"></div>
+      <div class="stats-row">
+        <span style="color:#4ade80;font-weight:700;">HP</span>
+        <div class="bar-wrap"><div class="bar-fill-hp" id="hp-bar" style="width:100%"></div></div>
+        <span style="color:#38bdf8;font-weight:700;">Фотон</span>
+        <div class="bar-wrap"><div class="bar-fill-en" id="en-bar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <div class="top-btns">
+        <button class="icon-btn" id="btn-touch-toggle" title="Экранные кнопки">Кнопки</button>
+        <button class="icon-btn" id="btn-mute" title="Звук">Звук: ВКЛ</button>
+      </div>
+      <div class="minimap-box">
+        <canvas id="minimap" width="116" height="116"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Boss HP -->
+  <div id="boss-bar-wrap">
+    <div class="boss-name">Великий Алхимик (Декан Реактивов)</div>
+    <div class="boss-track"><div class="boss-fill" id="boss-hp-fill"></div></div>
+  </div>
+
+  <!-- Interact Hint -->
+  <div id="interact-hint">Нажми [E] или кнопку ДЕЙСТВИЕ</div>
+  <div id="toast"></div>
+
+  <!-- Mobile / Touch Controls -->
+  <div id="touch-controls">
+    <div class="dpad">
+      <div></div>
+      <button class="t-btn" data-key="up">▲</button>
+      <div></div>
+      <button class="t-btn" data-key="left">◀</button>
+      <button class="t-btn" data-key="down">▼</button>
+      <button class="t-btn" data-key="right">▶</button>
+    </div>
+    <div class="action-pad">
+      <button class="act-btn act-use" id="btn-touch-use">Дело<br>[E]</button>
+      <button class="act-btn act-fire" id="btn-touch-fire">Импульс<br>[SPC]</button>
+    </div>
+  </div>
+
+  <!-- Start / Cutscene / Ending Modal -->
+  <div class="overlay" id="modal-overlay">
+    <div class="modal-card">
+      <div class="badge" id="modal-badge">Пролог</div>
+      <h2 class="modal-title" id="modal-title">Физика vs Химия 2.5D</h2>
+      <div class="speaker-row" id="speaker-row">
+        <canvas class="portrait" id="portrait-canvas" width="32" height="32"></canvas>
+        <div>
+          <div class="speaker-name" id="speaker-name">Рассказчик</div>
+          <div class="speaker-role" id="speaker-role">Институт Фундаментальных Наук</div>
+        </div>
+      </div>
+      <div class="dialogue-box" id="dialogue-text"></div>
+      <div class="stat-grid hidden" id="end-stats">
+        <div class="stat-box"><div class="stat-val" id="stat-time">0с</div><div class="stat-lbl">Время</div></div>
+        <div class="stat-box"><div class="stat-val" id="stat-conv">0</div><div class="stat-lbl">Переубеждено</div></div>
+        <div class="stat-box"><div class="stat-val">100%</div><div class="stat-lbl">Победа физики</div></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="btn-skip">Пропустить</button>
+        <button class="btn-primary" id="btn-next">Далее ▶</button>
+      </div>
+      <div class="controls-hint" id="controls-hint">
+        <b>Управление:</b> WASD / Стрелки — ходьба и поворот • <b>Пробел / ЛКМ</b> — Фотонная пушка • <b>E</b> — диалог / взять прибор / активировать. На телефоне работают экранные кнопки.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // === AUDIO SYNTHESIZER (Web Audio API) ===
+  const AudioSys = {
+    ctx: null,
+    muted: false,
+    init() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+    play(type) {
+      if (this.muted) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      if (type === 'shoot') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(720, now);
+        osc.frequency.exponentialRampToValueAtTime(160, now + 0.14);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.start(now); osc.stop(now + 0.15);
+      } else if (type === 'pickup') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.setValueAtTime(660, now + 0.07);
+        osc.frequency.setValueAtTime(880, now + 0.14);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.start(now); osc.stop(now + 0.28);
+      } else if (type === 'hit') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(60, now + 0.12);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.start(now); osc.stop(now + 0.13);
+      } else if (type === 'convert') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(330, now);
+        osc.frequency.exponentialRampToValueAtTime(990, now + 0.22);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.start(now); osc.stop(now + 0.24);
+      } else if (type === 'blip') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.start(now); osc.stop(now + 0.05);
+      } else if (type === 'win') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = 'triangle';
+          o.connect(g); g.connect(this.ctx.destination);
+          o.frequency.setValueAtTime(freq, now + i * 0.11);
+          g.gain.setValueAtTime(0.14, now + i * 0.11);
+          g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.45);
+          o.start(now + i * 0.11); o.stop(now + i * 0.11 + 0.45);
+        });
+      }
+    }
+  };
+
+  // === PROCEDURAL 64x64 TEXTURES & SPRITES ===
+  const TEX_SIZE = 64;
+  function makeTex(fn) {
+    const c = document.createElement('canvas');
+    c.width = TEX_SIZE; c.height = TEX_SIZE;
+    const ctx = c.getContext('2d');
+    fn(ctx, TEX_SIZE);
+    return c;
+  }
+
+  const wallTextures = {
+    // 1: Кафедра физики (тёплый кирпич + формулы мелом)
+    1: makeTex((c, s) => {
+      c.fillStyle = '#3b2824'; c.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 8) {
+        const off = (y / 8) % 2 === 0 ? 0 : 8;
+        for (let x = -8; x < s; x += 16) {
+          c.fillStyle = ((x + y) % 24 === 0) ? '#6b3e35' : '#58322b';
+          c.fillRect(x + off + 1, y + 1, 14, 6);
+        }
+      }
+      // Меловая доска с формулой
+      c.fillStyle = '#14332b'; c.fillRect(10, 14, 44, 30);
+      c.strokeStyle = '#926c44'; c.lineWidth = 2; c.strokeRect(10, 14, 44, 30);
+      c.fillStyle = '#e2f8f0'; c.font = 'bold 9px monospace';
+      c.fillText('E=mc²', 15, 28);
+      c.fillText('F=ma', 19, 39);
+    }),
+    // 2: Химлаборатория (кислотно-зелёная плитка + знак опасности)
+    2: makeTex((c, s) => {
+      c.fillStyle = '#0f2922'; c.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 16) {
+        for (let x = 0; x < s; x += 16) {
+          c.fillStyle = ((x + y) / 16) % 2 === 0 ? '#134e4a' : '#115e59';
+          c.fillRect(x + 1, y + 1, 14, 14);
+        }
+      }
+      // Полоса хим-опасности
+      c.fillStyle = '#84cc16'; c.fillRect(0, 26, s, 10);
+      c.fillStyle = '#052e16';
+      for (let x = -8; x < s; x += 12) {
+        c.beginPath();
+        c.moveTo(x, 36); c.lineTo(x + 6, 26); c.lineTo(x + 10, 26); c.lineTo(x + 4, 36);
+        c.fill();
+      }
+    }),
+    // 3: Квантовая сталь (тёмно-синие панели + неон)
+    3: makeTex((c, s) => {
+      c.fillStyle = '#0f172a'; c.fillRect(0, 0, s, s);
+      c.strokeStyle = '#1e293b'; c.lineWidth = 2; c.strokeRect(2, 2, s - 4, s - 4);
+      c.fillStyle = '#1e293b'; c.fillRect(8, 8, s - 16, s - 16);
+      c.strokeStyle = '#38bdf8'; c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(8, 32); c.lineTo(22, 32); c.lineTo(28, 20); c.lineTo(36, 44); c.lineTo(42, 32); c.lineTo(56, 32);
+      c.stroke();
+    }),
+    // 4: Запертый шлюз в зал Коллайдера
+    4: makeTex((c, s) => {
+      c.fillStyle = '#1e293b'; c.fillRect(0, 0, s, s);
+      c.fillStyle = '#334155'; c.fillRect(6, 4, s - 12, s - 4);
+      c.fillStyle = '#0f172a'; c.fillRect(31, 4, 2, s - 4);
+      c.fillStyle = '#ef4444'; c.fillRect(24, 24, 16, 12);
+      c.fillStyle = '#fca5a5'; c.font = 'bold 8px monospace'; c.fillText('LOCK', 22, 33);
+    }),
+    // 5: Ядро Большого Коллайдера
+    5: makeTex((c, s) => {
+      c.fillStyle = '#090d1f'; c.fillRect(0, 0, s, s);
+      const g = c.createRadialGradient(32, 32, 4, 32, 32, 28);
+      g.addColorStop(0, '#60a5fa');
+      g.addColorStop(0.5, '#6366f1');
+      g.addColorStop(1, '#0f172a');
+      c.fillStyle = g; c.fillRect(4, 4, s - 8, s - 8);
+      c.strokeStyle = '#93c5fd'; c.lineWidth = 2;
+      c.beginPath(); c.arc(32, 32, 18, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(32, 32, 10, 0, Math.PI * 2); c.stroke();
+    })
+  };
+
+  // Спрайты (64x64)
+  const sprites = {
+    prism: makeTex((c) => {
+      c.fillStyle = 'rgba(56,189,248,0.22)'; c.beginPath(); c.arc(32, 36, 20, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#bae6fd'; c.strokeStyle = '#38bdf8'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(32, 12); c.lineTo(52, 50); c.lineTo(12, 50); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = '#f43f5e'; c.beginPath(); c.moveTo(6, 36); c.lineTo(24, 32); c.stroke();
+      c.strokeStyle = '#facc15'; c.beginPath(); c.moveTo(40, 32); c.lineTo(58, 30); c.stroke();
+      c.strokeStyle = '#4ade80'; c.beginPath(); c.moveTo(42, 36); c.lineTo(58, 40); c.stroke();
+    }),
+    tesla: makeTex((c) => {
+      c.fillStyle = '#94a3b8'; c.fillRect(20, 46, 24, 10);
+      c.fillStyle = '#b45309'; c.fillRect(26, 22, 12, 24);
+      c.fillStyle = '#e2e8f0'; c.beginPath(); c.arc(32, 16, 10, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#38bdf8'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(14, 12); c.lineTo(22, 16); c.lineTo(16, 24); c.stroke();
+      c.beginPath(); c.moveTo(50, 10); c.lineTo(42, 16); c.lineTo(48, 24); c.stroke();
+    }),
+    notes: makeTex((c) => {
+      c.fillStyle = '#1e3a8a'; c.fillRect(16, 12, 32, 42);
+      c.fillStyle = '#f8fafc'; c.fillRect(20, 16, 24, 34);
+      c.fillStyle = '#0284c7'; c.font = 'bold 10px monospace';
+      c.fillText('∇·E', 23, 28); c.fillText('∇×B', 23, 40);
+    }),
+    key: makeTex((c) => {
+      c.fillStyle = 'rgba(250,204,21,0.25)'; c.beginPath(); c.arc(32, 32, 20, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#facc15'; c.fillRect(14, 22, 36, 22);
+      c.fillStyle = '#0f172a'; c.fillRect(18, 26, 10, 10);
+      c.fillStyle = '#38bdf8'; c.fillRect(32, 28, 14, 4); c.fillRect(32, 35, 10, 4);
+    }),
+    ally: makeTex((c) => {
+      // Лаборант Артём / Профессор
+      c.fillStyle = '#334155'; c.fillRect(22, 32, 20, 26); // тело
+      c.fillStyle = '#38bdf8'; c.fillRect(28, 34, 8, 22); // галстук/рубашка
+      c.fillStyle = '#fed7aa'; c.beginPath(); c.arc(32, 20, 10, 0, Math.PI * 2); c.fill(); // голова
+      c.fillStyle = '#1e293b'; c.fillRect(22, 10, 20, 6); // волосы
+      c.strokeStyle = '#0f172a'; c.lineWidth = 2; c.strokeRect(24, 17, 7, 5); c.strokeRect(33, 17, 7, 5); // очки
+    }),
+    chemist: makeTex((c) => {
+      // Химик-агитатор с зелёной колбой
+      c.fillStyle = '#f8fafc'; c.fillRect(20, 30, 24, 28); // белый халат
+      c.fillStyle = '#16a34a'; c.fillRect(28, 32, 8, 14);
+      c.fillStyle = '#fed7aa'; c.beginPath(); c.arc(32, 19, 10, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#4ade80'; c.fillRect(22, 15, 20, 6); // защитные очки
+      // Колба в руке
+      c.fillStyle = '#22c55e'; c.beginPath(); c.arc(48, 38, 7, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#bbf7d0'; c.fillRect(46, 26, 4, 8);
+    }),
+    converted: makeTex((c) => {
+      // Переубеждённый физик!
+      c.fillStyle = '#1e3a8a'; c.fillRect(20, 30, 24, 28);
+      c.fillStyle = '#fed7aa'; c.beginPath(); c.arc(32, 19, 10, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#38bdf8'; c.fillRect(26, 36, 12, 10);
+      c.fillStyle = '#facc15'; c.font = 'bold 11px sans-serif'; c.fillText('★', 27, 10);
+    }),
+    boss: makeTex((c) => {
+      // Великий Алхимик
+      c.fillStyle = '#581c87'; c.fillRect(14, 26, 36, 34); // мантия
+      c.fillStyle = '#a855f7'; c.fillRect(26, 28, 12, 30);
+      c.fillStyle = '#fed7aa'; c.beginPath(); c.arc(32, 18, 11, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#facc15'; c.fillRect(20, 5, 24, 6); // корона
+      // Две светящиеся колбы
+      c.fillStyle = '#84cc16'; c.beginPath(); c.arc(12, 38, 7, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ec4899'; c.beginPath(); c.arc(52, 38, 7, 0, Math.PI * 2); c.fill();
+    }),
+    collider: makeTex((c) => {
+      c.fillStyle = 'rgba(56,189,248,0.3)'; c.beginPath(); c.arc(32, 32, 26, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#38bdf8'; c.lineWidth = 4; c.beginPath(); c.arc(32, 32, 18, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#f8fafc'; c.beginPath(); c.arc(32, 32, 7, 0, Math.PI * 2); c.fill();
+    })
+  };
+
+  // === MAP (16x16) ===
+  // 1: Физика (кирпич), 2: Хим-крыло (плитка), 3: Квантовый отсек, 4: Шлюз, 5: Коллайдер
+  const MAP = [
+    [1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2],
+    [1,0,0,0,0,0,1,2,0,0,0,0,0,0,0,2],
+    [1,0,0,0,0,0,0,0,0,2,2,0,2,2,0,2],
+    [1,0,0,1,1,0,1,2,0,0,0,0,0,0,0,2],
+    [1,0,0,1,0,0,1,2,2,0,2,2,0,2,2,2],
+    [1,0,0,0,0,0,1,2,0,0,0,0,0,0,0,2],
+    [1,1,1,0,1,1,1,2,0,2,0,2,0,2,0,2],
+    [3,3,3,0,3,3,3,2,0,0,0,0,0,0,0,2],
+    [3,0,0,0,0,0,3,2,2,2,0,2,2,2,0,2],
+    [3,0,3,3,3,0,3,3,3,3,0,3,3,3,0,3],
+    [3,0,0,0,0,0,4,0,0,0,0,0,0,0,0,3],
+    [3,3,3,0,3,3,3,3,0,3,3,3,0,3,3,3],
+    [5,5,5,4,5,5,5,3,0,0,0,0,0,0,0,3],
+    [5,0,0,0,0,0,5,3,3,3,3,3,3,3,0,3],
+    [5,0,0,0,0,0,5,0,0,0,0,0,0,0,0,3],
+    [5,5,5,5,5,5,5,3,3,3,3,3,3,3,3,3]
+  ];
+
+  // === GAME STATE ===
+  const state = {
+    phase: 'cutscene', // cutscene | play | ended
+    quest: 1, // 1: collect 3 items, 2: convert 5 chemists + talk to Prof, 3: beat boss & activate collider
+    hp: 100,
+    hasGun: false,
+    hasKey: false,
+    gateOpened: false,
+    itemsCollected: 0,
+    chemistsConverted: 0,
+    bossDefeated: false,
+    startTime: Date.now(),
+    elapsedSec: 0,
+    talkedArtem: false,
+    talkedProf: false,
+    player: { x: 2.5, y: 2.5, dir: 0, speed: 3.1, rotSpeed: 2.3 },
+    projectiles: [],
+    enemyProjectiles: [],
+    shootCooldown: 0,
+    flashAlpha: 0,
+    flashColor: '#38bdf8',
+    entities: []
+  };
+
+  function initEntities() {
+    state.entities = [
+      // Союзники
+      { id: 'artem', type: 'ally', sprite: 'ally', x: 4.5, y: 2.2, name: 'Лаборант Артём', active: true },
+      { id: 'prof', type: 'ally', sprite: 'ally', x: 1.8, y: 10.5, name: 'Проф. Максвеллов', active: true },
+      // Квестовые предметы (Квест 1)
+      { id: 'prism', type: 'item', sprite: 'prism', x: 1.5, y: 5.5, name: 'Призма Ньютона', active: true },
+      { id: 'tesla', type: 'item', sprite: 'tesla', x: 5.5, y: 4.5, name: 'Катушка Теслы', active: true },
+      { id: 'notes', type: 'item', sprite: 'notes', x: 4.5, y: 8.5, name: 'Тетрадь Максвелла', active: true },
+      // Ключ (появляется/активен у профессора или в конце хим-крыла)
+      { id: 'key', type: 'key', sprite: 'key', x: 14.5, y: 1.5, name: 'Квантовый Ключ', active: true },
+      // Враги-химики
+      { id: 'c1', type: 'enemy', sprite: 'chemist', x: 9.5, y: 1.5, hp: 3, maxHp: 3, active: true, converted: false, cd: 1.5 },
+      { id: 'c2', type: 'enemy', sprite: 'chemist', x: 13.5, y: 3.5, hp: 3, maxHp: 3, active: true, converted: false, cd: 2.0 },
+      { id: 'c3', type: 'enemy', sprite: 'chemist', x: 10.5, y: 5.5, hp: 3, maxHp: 3, active: true, converted: false, cd: 1.8 },
+      { id: 'c4', type: 'enemy', sprite: 'chemist', x: 13.5, y: 7.5, hp: 3, maxHp: 3, active: true, converted: false, cd: 1.2 },
+      { id: 'c5', type: 'enemy', sprite: 'chemist', x: 10.5, y: 10.5, hp: 4, maxHp: 4, active: true, converted: false, cd: 1.4 },
+      // Босс и Коллайдер
+      { id: 'boss', type: 'boss', sprite: 'boss', x: 3.5, y: 13.8, hp: 14, maxHp: 14, active: true, converted: false, cd: 1.1 },
+      { id: 'collider', type: 'collider', sprite: 'collider', x: 1.5, y: 14.3, name: 'Большой Коллайдер', active: true }
+    ];
+  }
+
+  // === CUTSCENES & DIALOGUES ===
+  const CUTSCENES = {
+    intro: {
+      badge: 'Пролог • Кризис науки',
+      title: 'Бегство с кафедры физики',
+      lines: [
+        { who: 'Рассказчик', role: 'Институт Фундаментальных Наук, 2026', sprite: 'notes',
+          text: 'Всё началось в понедельник. В институте раздали гранты на «быструю химию», и за неделю почти все физики переметнулись к пробиркам.' },
+        { who: 'Рассказчик', role: 'Квантовый кризис', sprite: 'chemist',
+          text: 'Аудитории физики пустуют. Бывшие теоретики теперь ходят в зелёных очках и твердят, что уравнения не нужны — достаточно всё смешать в колбе!' },
+        { who: 'Лаборант Артём', role: 'Последний союзник', sprite: 'ally',
+          text: 'Ты последний аспирант-физик, кто держится! Собери 3 прибора на кафедре (Призму, Катушку и Тетрадь), чтобы собрать Фотонную Пушку Истины!' }
+      ],
+      onDone: () => { state.phase = 'play'; updateHUD(); }
+    },
+    artem: {
+      badge: 'Диалог',
+      title: 'Лаборант Артём',
+      lines: [
+        { who: 'Лаборант Артём', role: 'Кафедра общей физики', sprite: 'ally',
+          text: 'Держись! Я спрятал Призму, Катушку и Тетрадь Максвелла по коридорам. Собери их все — и получишь Фотонную Пушку, чтобы переубедить химиков!' }
+      ],
+      onDone: () => { state.talkedArtem = true; state.phase = 'play'; }
+    },
+    gunReady: {
+      badge: 'Кат-сцена • Апгрейд',
+      title: 'Фотонная Пушка собрана!',
+      lines: [
+        { who: 'Твой внутренний физик', role: 'Сила фундаментальных законов', sprite: 'tesla',
+          text: 'Призма фокусирует луч, катушка даёт разряд, а уравнения Максвелла задают частоту. Теперь я могу стрелять Фотонным Импульсом (Пробел / ЛКМ)!' },
+        { who: 'Лаборант Артём', role: 'По рации', sprite: 'ally',
+          text: 'Отлично! Отправляйся на восток в Хим-крыло: переубеди 5 химиков и найди Квантовый Ключ, чтобы открыть шлюз к Коллайдеру!' }
+      ],
+      onDone: () => {
+        state.hasGun = true;
+        state.quest = 2;
+        state.phase = 'play';
+        updateHUD();
+      }
+    },
+    prof: {
+      badge: 'Диалог • Квантовый отсек',
+      title: 'Профессор Максвеллов',
+      lines: [
+        { who: 'Проф. Максвеллов', role: 'Зав. кафедрой квантовой теории', sprite: 'ally',
+          text: 'Коллега! За этим красным шлюзом засел сам Великий Алхимик. Чтобы открыть дверь, тебе нужен Квантовый Ключ из дальнего угла Хим-крыла.' },
+        { who: 'Проф. Максвеллов', role: 'Совет перед боем', sprite: 'ally',
+          text: 'Как только соберёшь ключ и переубедишь хотя бы 5 химиков, подойди к шлюзу и нажми [E]. Покажи Алхимику, на чём на самом деле держатся атомы!' }
+      ],
+      onDone: () => { state.talkedProf = true; state.phase = 'play'; }
+    },
+    bossIntro: {
+      badge: 'Кат-сцена • Финал',
+      title: 'Зал Большого Коллайдера',
+      lines: [
+        { who: 'Великий Алхимик', role: 'Декан Реактивов', sprite: 'boss',
+          text: 'Ха-ха! Зачем учить интегралы и тензоры, если можно просто подливать реактивы? Физика устарела! Сдавайся и бери зелёный халат!' },
+        { who: 'Ты (Физик)', role: 'Последний оплот науки', sprite: 'prism',
+          text: 'Ни за что! Сейчас я докажу твоим колбам силу электродинамики и квантовой механики!' }
+      ],
+      onDone: () => { state.phase = 'play'; }
+    },
+    victory: {
+      badge: 'ПОБЕДА ФИЗИКИ!',
+      title: 'Триумф Фундаментальной Науки',
+      lines: [
+        { who: 'Великий Алхимик', role: 'Осознание истины', sprite: 'converted',
+          text: 'Погоди… Ковалентные связи, орбитали, энергия активации — это всё уравнения Шрёдингера и электромагнитное взаимодействие?!' },
+        { who: 'Рассказчик', role: 'Большой Коллайдер запущен', sprite: 'collider',
+          text: 'Коллайдер озарил институт синим сиянием! Все бывшие химики вспомнили, что химия — это прикладная квантовая физика, и вернулись на родную кафедру.' },
+        { who: 'Проф. Максвеллов', role: 'Финал', sprite: 'ally',
+          text: 'Ты спас науку! Физика снова на первом месте, а на кафедре наконец-то открыт набор на новый семестр!' }
+      ],
+      isEnding: true
+    }
+  };
+
+  let activeCutscene = null;
+  let cutsceneIdx = 0;
+
+  function startCutscene(key) {
+    activeCutscene = CUTSCENES[key];
+    cutsceneIdx = 0;
+    state.phase = 'cutscene';
+    document.getElementById('end-stats').classList.add('hidden');
+    document.getElementById('btn-skip').style.display = activeCutscene.isEnding ? 'none' : 'inline-block';
+    renderCutsceneStep();
+    document.getElementById('modal-overlay').classList.remove('hidden');
+  }
+
+  function renderCutsceneStep() {
+    const line = activeCutscene.lines[cutsceneIdx];
+    document.getElementById('modal-badge').textContent = activeCutscene.badge;
+    document.getElementById('modal-title').textContent = activeCutscene.title;
+    document.getElementById('speaker-name').textContent = line.who;
+    document.getElementById('speaker-role').textContent = line.role;
+    document.getElementById('dialogue-text').textContent = line.text;
+
+    const pCanvas = document.getElementById('portrait-canvas');
+    const pCtx = pCanvas.getContext('2d');
+    pCtx.clearRect(0, 0, 32, 32);
+    const spr = sprites[line.sprite] || sprites.ally;
+    pCtx.drawImage(spr, 0, 0, 64, 64, 0, 0, 32, 32);
+
+    const isLast = cutsceneIdx === activeCutscene.lines.length - 1;
+    if (activeCutscene.isEnding && isLast) {
+      document.getElementById('end-stats').classList.remove('hidden');
+      document.getElementById('stat-time').textContent = state.elapsedSec + 'с';
+      document.getElementById('stat-conv').textContent = state.chemistsConverted;
+      document.getElementById('btn-next').textContent = 'Играть снова ↻';
+    } else {
+      document.getElementById('btn-next').textContent = isLast ? 'Вперёд ▶' : 'Далее ▶';
+    }
+    AudioSys.play('blip');
+  }
+
+  function advanceCutscene() {
+    if (!activeCutscene) return;
+    if (cutsceneIdx < activeCutscene.lines.length - 1) {
+      cutsceneIdx++;
+      renderCutsceneStep();
+    } else {
+      if (activeCutscene.isEnding) {
+        resetGame();
+        return;
+      }
+      document.getElementById('modal-overlay').classList.add('hidden');
+      const cb = activeCutscene.onDone;
+      activeCutscene = null;
+      if (cb) cb();
+    }
+  }
+
+  document.getElementById('btn-next').addEventListener('click', () => { AudioSys.init(); advanceCutscene(); });
+  document.getElementById('btn-skip').addEventListener('click', () => {
+    if (!activeCutscene || activeCutscene.isEnding) return;
+    document.getElementById('modal-overlay').classList.add('hidden');
+    const cb = activeCutscene.onDone;
+    activeCutscene = null;
+    if (cb) cb();
+  });
+
+  // === INPUT HANDLING ===
+  const keys = { up: false, down: false, left: false, right: false };
+  window.addEventListener('keydown', (e) => {
+    if (state.phase === 'cutscene') {
+      if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); advanceCutscene(); }
+      return;
+    }
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
+    if (e.code === 'Space') { e.preventDefault(); fireWeapon(); }
+    if (e.code === 'KeyE') { e.preventDefault(); interact(); }
+    if (e.code === 'KeyM') { toggleMute(); }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = false;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = false;
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+  });
+
+  // Touch buttons
+  document.querySelectorAll('.t-btn[data-key]').forEach(btn => {
+    const k = btn.dataset.key;
+    const set = (v) => (e) => { e.preventDefault(); AudioSys.init(); keys[k] = v; btn.classList.toggle('active', v); };
+    btn.addEventListener('pointerdown', set(true));
+    btn.addEventListener('pointerup', set(false));
+    btn.addEventListener('pointerleave', set(false));
+    btn.addEventListener('pointercancel', set(false));
+  });
+  document.getElementById('btn-touch-fire').addEventListener('pointerdown', (e) => { e.preventDefault(); AudioSys.init(); fireWeapon(); });
+  document.getElementById('btn-touch-use').addEventListener('pointerdown', (e) => { e.preventDefault(); AudioSys.init(); interact(); });
+
+  const viewCanvas = document.getElementById('view');
+  viewCanvas.addEventListener('mousedown', () => {
+    if (state.phase === 'play') { AudioSys.init(); fireWeapon(); }
+  });
+
+  function toggleMute() {
+    AudioSys.muted = !AudioSys.muted;
+    document.getElementById('btn-mute').textContent = AudioSys.muted ? 'Звук: ВЫКЛ' : 'Звук: ВКЛ';
+  }
+  document.getElementById('btn-mute').addEventListener('click', toggleMute);
+
+  let touchVisible = true;
+  document.getElementById('btn-touch-toggle').addEventListener('click', () => {
+    touchVisible = !touchVisible;
+    document.getElementById('touch-controls').style.display = touchVisible ? 'flex' : 'none';
+  });
+
+  // === TOAST & HUD ===
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function updateHUD() {
+    document.getElementById('hp-bar').style.width = Math.max(0, state.hp) + '%';
+    document.getElementById('en-bar').style.width = state.hasGun ? '100%' : Math.round((state.itemsCollected / 3) * 100) + '%';
+
+    const st = document.getElementById('quest-stage');
+    const ds = document.getElementById('quest-desc');
+    const sb = document.getElementById('quest-sub');
+
+    if (state.quest === 1) {
+      st.textContent = 'Квест 1/3 • Осколки классики';
+      ds.textContent = `Собери 3 прибора на кафедре (${state.itemsCollected}/3)`;
+      sb.textContent = 'Ищи Призму, Катушку Теслы и Тетрадь Максвелла.';
+    } else if (state.quest === 2) {
+      st.textContent = 'Квест 2/3 • Обратная реакция';
+      ds.textContent = `Переубеди химиков (${Math.min(5, state.chemistsConverted)}/5) и найди Ключ`;
+      sb.textContent = state.hasKey ? 'Ключ найден! Открой красный шлюз [E].' : 'Восток: Хим-крыло. Стреляй [Пробел].';
+    } else {
+      st.textContent = 'Квест 3/3 • Синтез Истины';
+      ds.textContent = state.bossDefeated ? 'Активируй Большой Коллайдер [E]!' : 'Победи Великого Алхимика!';
+      sb.textContent = 'Докажи, что химия — прикладная физика.';
+    }
+
+    const boss = state.entities.find(e => e.type === 'boss');
+    const bossWrap = document.getElementById('boss-bar-wrap');
+    if (state.quest === 3 && boss && !boss.converted && state.gateOpened) {
+      bossWrap.style.display = 'block';
+      document.getElementById('boss-hp-fill').style.width = Math.max(0, (boss.hp / boss.maxHp) * 100) + '%';
+    } else {
+      bossWrap.style.display = 'none';
+    }
+  }
+
+  // === GAMEPLAY ACTIONS ===
+  function isWall(x, y) {
+    const mx = Math.floor(x), my = Math.floor(y);
+    if (my < 0 || my >= MAP.length || mx < 0 || mx >= MAP[0].length) return true;
+    const cell = MAP[my][mx];
+    if (cell === 4 && state.gateOpened) return false;
+    return cell > 0;
+  }
+
+  function fireWeapon() {
+    if (state.phase !== 'play') return;
+    if (!state.hasGun) {
+      showToast('Сначала собери 3 прибора на кафедре, чтобы сделать пушку!');
+      return;
+    }
+    if (state.shootCooldown > 0) return;
+    state.shootCooldown = 0.28;
+    AudioSys.play('shoot');
+    state.projectiles.push({
+      x: state.player.x + Math.cos(state.player.dir) * 0.35,
+      y: state.player.y + Math.sin(state.player.dir) * 0.35,
+      vx: Math.cos(state.player.dir) * 9.5,
+      vy: Math.sin(state.player.dir) * 9.5,
+      life: 1.5
+    });
+  }
+
+  function getNearestInteractable() {
+    let best = null, bestDist = 1.65;
+    for (const ent of state.entities) {
+      if (!ent.active) continue;
+      if (ent.type === 'enemy' || ent.type === 'boss') continue;
+      const d = Math.hypot(ent.x - state.player.x, ent.y - state.player.y);
+      if (d < bestDist) { bestDist = d; best = ent; }
+    }
+    // Check gate at (6, 10) or (3, 12)
+    if (!state.gateOpened) {
+      const d1 = Math.hypot(6.5 - state.player.x, 10.5 - state.player.y);
+      const d2 = Math.hypot(3.5 - state.player.x, 12.5 - state.player.y);
+      if (d1 < 1.8 || d2 < 1.8) return { type: 'gate' };
+    }
+    return best;
+  }
+
+  function interact() {
+    if (state.phase !== 'play') return;
+    const target = getNearestInteractable();
+    if (!target) return;
+
+    if (target.type === 'item') {
+      target.active = false;
+      state.itemsCollected++;
+      AudioSys.play('pickup');
+      showToast(`Получено: ${target.name}!`);
+      if (state.itemsCollected >= 3 && !state.hasGun) {
+        startCutscene('gunReady');
+      }
+      updateHUD();
+    } else if (target.type === 'key') {
+      target.active = false;
+      state.hasKey = true;
+      AudioSys.play('pickup');
+      showToast('Квантовый Ключ получен! Иди к красному шлюзу.');
+      updateHUD();
+    } else if (target.type === 'ally') {
+      if (target.id === 'artem') startCutscene('artem');
+      else if (target.id === 'prof') startCutscene('prof');
+    } else if (target.type === 'gate') {
+      if (!state.hasKey) {
+        showToast('Шлюз заперт! Нужен Квантовый Ключ (в Хим-крыле).');
+      } else if (state.chemistsConverted < 5) {
+        showToast(`Переубеди ещё ${5 - state.chemistsConverted} химиков перед штурмом!`);
+      } else {
+        state.gateOpened = true;
+        state.quest = 3;
+        AudioSys.play('pickup');
+        updateHUD();
+        startCutscene('bossIntro');
+      }
+    } else if (target.type === 'collider') {
+      if (!state.bossDefeated) {
+        showToast('Сначала переубеди Великого Алхимика!');
+      } else {
+        state.elapsedSec = Math.round((Date.now() - state.startTime) / 1000);
+        AudioSys.play('win');
+        startCutscene('victory');
+      }
+    }
+  }
+
+  // === UPDATE LOOP ===
+  function update(dt) {
+    if (state.phase !== 'play') return;
+    if (state.shootCooldown > 0) state.shootCooldown -= dt;
+    if (state.flashAlpha > 0) state.flashAlpha = Math.max(0, state.flashAlpha - dt * 2.5);
+
+    const p = state.player;
+    if (keys.left) p.dir -= p.rotSpeed * dt;
+    if (keys.right) p.dir += p.rotSpeed * dt;
+
+    let move = 0;
+    if (keys.up) move += 1;
+    if (keys.down) move -= 1;
+
+    if (move !== 0) {
+      const nx = p.x + Math.cos(p.dir) * move * p.speed * dt;
+      const ny = p.y + Math.sin(p.dir) * move * p.speed * dt;
+      const pad = 0.22;
+      if (!isWall(nx + Math.sign(nx - p.x) * pad, p.y)) p.x = nx;
+      if (!isWall(p.x, ny + Math.sign(ny - p.y) * pad)) p.y = ny;
+    }
+
+    // Auto-pickup items on walkover for smooth mobile play
+    for (const ent of state.entities) {
+      if (!ent.active) continue;
+      if ((ent.type === 'item' || ent.type === 'key') && Math.hypot(ent.x - p.x, ent.y - p.y) < 0.7) {
+        if (ent.type === 'item') {
+          ent.active = false; state.itemsCollected++; AudioSys.play('pickup');
+          showToast(`Подобрано: ${ent.name}!`);
+          if (state.itemsCollected >= 3 && !state.hasGun) startCutscene('gunReady');
+          updateHUD();
+        } else {
+          ent.active = false; state.hasKey = true; AudioSys.play('pickup');
+          showToast('Квантовый Ключ получен!');
+          updateHUD();
+        }
+      }
+    }
+
+    // Update player projectiles
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const pr = state.projectiles[i];
+      pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
+      if (pr.life <= 0 || isWall(pr.x, pr.y)) {
+        state.projectiles.splice(i, 1); continue;
+      }
+      for (const ent of state.entities) {
+        if (!ent.active || ent.converted) continue;
+        if (ent.type !== 'enemy' && ent.type !== 'boss') continue;
+        if (Math.hypot(ent.x - pr.x, ent.y - pr.y) < 0.5) {
+          ent.hp--;
+          AudioSys.play('hit');
+          state.projectiles.splice(i, 1);
+          if (ent.hp <= 0) {
+            ent.converted = true;
+            ent.sprite = 'converted';
+            AudioSys.play('convert');
+            if (ent.type === 'boss') {
+              state.bossDefeated = true;
+              showToast('Алхимик повержен! Активируй Коллайдер [E]!');
+            } else {
+              state.chemistsConverted++;
+              showToast('Химик переубеждён: снова физик!');
+            }
+            updateHUD();
+          } else {
+            updateHUD();
+          }
+          break;
+        }
+      }
+    }
+
+    // Update enemies
+    for (const ent of state.entities) {
+      if (!ent.active || ent.converted) continue;
+      if (ent.type !== 'enemy' && ent.type !== 'boss') continue;
+      const dist = Math.hypot(p.x - ent.x, p.y - ent.y);
+      if (dist < 6.5) {
+        // Move slightly toward player if far
+        if (dist > 2.2) {
+          const ang = Math.atan2(p.y - ent.y, p.x - ent.x);
+          const spd = ent.type === 'boss' ? 1.1 : 0.9;
+          const nx = ent.x + Math.cos(ang) * spd * dt;
+          const ny = ent.y + Math.sin(ang) * spd * dt;
+          if (!isWall(nx, ent.y)) ent.x = nx;
+          if (!isWall(ent.x, ny)) ent.y = ny;
+        }
+        ent.cd -= dt;
+        if (ent.cd <= 0 && hasLineOfSight(ent.x, ent.y, p.x, p.y)) {
+          ent.cd = ent.type === 'boss' ? 1.15 : 1.9;
+          const ang = Math.atan2(p.y - ent.y, p.x - ent.x);
+          state.enemyProjectiles.push({
+            x: ent.x, y: ent.y,
+            vx: Math.cos(ang) * 4.5, vy: Math.sin(ang) * 4.5,
+            dmg: ent.type === 'boss' ? 14 : 9, life: 2.2
+          });
+        }
+      }
+    }
+
+    // Update enemy projectiles
+    for (let i = state.enemyProjectiles.length - 1; i >= 0; i--) {
+      const ep = state.enemyProjectiles[i];
+      ep.x += ep.vx * dt; ep.y += ep.vy * dt; ep.life -= dt;
+      if (ep.life <= 0 || isWall(ep.x, ep.y)) {
+        state.enemyProjectiles.splice(i, 1); continue;
+      }
+      if (Math.hypot(ep.x - p.x, ep.y - p.y) < 0.35) {
+        state.hp -= ep.dmg;
+        state.flashColor = '#ef4444';
+        state.flashAlpha = 0.45;
+        AudioSys.play('hit');
+        state.enemyProjectiles.splice(i, 1);
+        if (state.hp <= 0) {
+          state.hp = 100;
+          p.x = 2.5; p.y = 2.5;
+          showToast('Критическая доза реактивов! Восстановление на кафедре.');
+        }
+        updateHUD();
+      }
+    }
+
+    // Interact hint
+    const inter = getNearestInteractable();
+    const hint = document.getElementById('interact-hint');
+    if (inter) {
+      hint.style.display = 'block';
+      if (inter.type === 'gate') hint.textContent = 'Шлюз в Зал Коллайдера — нажми [E]';
+      else if (inter.type === 'collider') hint.textContent = 'Активировать Коллайдер — нажми [E]';
+      else hint.textContent = `${inter.name} — нажми [E]`;
+    } else {
+      hint.style.display = 'none';
+    }
+  }
+
+  function hasLineOfSight(x1, y1, x2, y2) {
+    const steps = 16;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (isWall(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return false;
+    }
+    return true;
+  }
+
+  // === 2.5D RAYCASTER RENDERER ===
+  const ctx = viewCanvas.getContext('2d');
+  const miniCanvas = document.getElementById('minimap');
+  const mCtx = miniCanvas.getContext('2d');
+
+  function resize() {
+    // Internal resolution balanced for crisp 2.5D + 60fps on mobile & desktop
+    const w = viewCanvas.clientWidth;
+    const h = viewCanvas.clientHeight;
+    const scale = w > 900 ? 0.55 : 0.65;
+    viewCanvas.width = Math.max(320, Math.floor(w * scale));
+    viewCanvas.height = Math.max(200, Math.floor(h * scale));
+    ctx.imageSmoothingEnabled = false;
+  }
+  window.addEventListener('resize', resize);
+
+  function render() {
+    const W = viewCanvas.width, H = viewCanvas.height;
+    const halfH = H >> 1;
+
+    // Ceiling & Floor gradients (atmospheric 2.5D depth)
+    const ceilGrad = ctx.createLinearGradient(0, 0, 0, halfH);
+    ceilGrad.addColorStop(0, '#070b14');
+    ceilGrad.addColorStop(1, '#111827');
+    ctx.fillStyle = ceilGrad;
+    ctx.fillRect(0, 0, W, halfH);
+
+    const floorGrad = ctx.createLinearGradient(0, halfH, 0, H);
+    floorGrad.addColorStop(0, '#0f172a');
+    floorGrad.addColorStop(1, '#1e293b');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, halfH, W, halfH);
+
+    const p = state.player;
+    const fov = Math.PI / 3;
+    const zBuffer = new Float32Array(W);
+
+    // Cast rays
+    for (let x = 0; x < W; x++) {
+      const camX = (2 * x / W) - 1;
+      const rayAngle = p.dir + Math.atan(camX * Math.tan(fov / 2));
+      const rayDirX = Math.cos(rayAngle);
+      const rayDirY = Math.sin(rayAngle);
+
+      let mapX = Math.floor(p.x);
+      let mapY = Math.floor(p.y);
+
+      const deltaDistX = Math.abs(1 / (rayDirX || 1e-6));
+      const deltaDistY = Math.abs(1 / (rayDirY || 1e-6));
+
+      let stepX, stepY, sideDistX, sideDistY;
+      if (rayDirX < 0) { stepX = -1; sideDistX = (p.x - mapX) * deltaDistX; }
+      else { stepX = 1; sideDistX = (mapX + 1.0 - p.x) * deltaDistX; }
+      if (rayDirY < 0) { stepY = -1; sideDistY = (p.y - mapY) * deltaDistY; }
+      else { stepY = 1; sideDistY = (mapY + 1.0 - p.y) * deltaDistY; }
+
+      let hit = 0, side = 0;
+      for (let step = 0; step < 32; step++) {
+        if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
+        else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
+        if (mapY < 0 || mapY >= MAP.length || mapX < 0 || mapX >= MAP[0].length) { hit = 1; break; }
+        const cell = MAP[mapY][mapX];
+        if (cell > 0 && !(cell === 4 && state.gateOpened)) { hit = cell; break; }
+      }
+
+      const rawDist = side === 0 ? (sideDistX - deltaDistX) : (sideDistY - deltaDistY);
+      const perpDist = Math.max(0.1, rawDist * Math.cos(rayAngle - p.dir));
+      zBuffer[x] = perpDist;
+
+      const lineH = Math.floor(H / perpDist);
+      const drawStart = (halfH - (lineH >> 1));
+
+      let wallX = side === 0 ? (p.y + rawDist * rayDirY) : (p.x + rawDist * rayDirX);
+      wallX -= Math.floor(wallX);
+      let texX = Math.floor(wallX * TEX_SIZE);
+      if ((side === 0 && rayDirX > 0) || (side === 1 && rayDirY < 0)) texX = TEX_SIZE - texX - 1;
+      texX = Math.max(0, Math.min(TEX_SIZE - 1, texX));
+
+      const tex = wallTextures[hit] || wallTextures[1];
+      ctx.drawImage(tex, texX, 0, 1, TEX_SIZE, x, drawStart, 1, lineH);
+
+      // Distance fog & side shading
+      const shade = Math.min(0.82, perpDist / 12 + (side === 1 ? 0.18 : 0));
+      if (shade > 0.05) {
+        ctx.fillStyle = `rgba(5, 8, 17, ${shade.toFixed(2)})`;
+        ctx.fillRect(x, drawStart, 1, lineH);
+      }
+    }
+
+    // Collect sprites (entities + projectiles)
+    const drawList = [];
+    for (const ent of state.entities) {
+      if (!ent.active) continue;
+      drawList.push({
+        x: ent.x, y: ent.y,
+        dist: Math.hypot(ent.x - p.x, ent.y - p.y),
+        kind: 'sprite', tex: sprites[ent.sprite]
+      });
+    }
+    for (const pr of state.projectiles) {
+      drawList.push({ x: pr.x, y: pr.y, dist: Math.hypot(pr.x - p.x, pr.y - p.y), kind: 'orb', color: '#38bdf8' });
+    }
+    for (const ep of state.enemyProjectiles) {
+      drawList.push({ x: ep.x, y: ep.y, dist: Math.hypot(ep.x - p.x, ep.y - p.y), kind: 'orb', color: '#4ade80' });
+    }
+    drawList.sort((a, b) => b.dist - a.dist);
+
+    const halfFovTan = Math.tan(fov / 2);
+    for (const sp of drawList) {
+      if (sp.dist < 0.25) continue;
+      let ang = Math.atan2(sp.y - p.y, sp.x - p.x) - p.dir;
+      while (ang < -Math.PI) ang += Math.PI * 2;
+      while (ang > Math.PI) ang -= Math.PI * 2;
+      if (Math.abs(ang) > fov * 0.75) continue;
+
+      const screenX = Math.floor((0.5 + Math.tan(ang) / (2 * halfFovTan)) * W);
+      const size = Math.floor((H / sp.dist) * (sp.kind === 'orb' ? 0.25 : 0.78));
+      const top = halfH - (size >> 1) + (sp.kind === 'orb' ? 0 : Math.floor(size * 0.1));
+
+      if (sp.kind === 'orb') {
+        if (screenX >= 0 && screenX < W && sp.dist < zBuffer[screenX]) {
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(screenX, top + (size >> 1), Math.max(2, size >> 1), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        const startX = screenX - (size >> 1);
+        for (let sx = 0; sx < size; sx++) {
+          const px = startX + sx;
+          if (px < 0 || px >= W) continue;
+          if (sp.dist < zBuffer[px]) {
+            const tx = Math.floor((sx / size) * TEX_SIZE);
+            ctx.drawImage(sp.tex, tx, 0, 1, TEX_SIZE, px, top, 1, size);
+          }
+        }
+      }
+    }
+
+    // Weapon overlay at bottom center
+    if (state.hasGun) {
+      const bob = (keys.up || keys.down) ? Math.sin(Date.now() * 0.012) * 5 : 0;
+      const gx = W * 0.5 - 22;
+      const gy = H - 56 + bob + (state.shootCooldown > 0.1 ? 8 : 0);
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(gx, gy, 44, 56);
+      ctx.fillStyle = '#38bdf8'; ctx.fillRect(gx + 16, gy + 4, 12, 32);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(gx + 18, gy - 4, 8, 8);
+    }
+
+    // Crosshair
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 6, H / 2); ctx.lineTo(W / 2 + 6, H / 2);
+    ctx.moveTo(W / 2, H / 2 - 6); ctx.lineTo(W / 2, H / 2 + 6);
+    ctx.stroke();
+
+    // Hit flash
+    if (state.flashAlpha > 0) {
+      ctx.fillStyle = state.flashColor;
+      ctx.globalAlpha = state.flashAlpha;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+
+    renderMinimap();
+  }
+
+  function renderMinimap() {
+    const ms = 116 / 16;
+    mCtx.fillStyle = '#070b14';
+    mCtx.fillRect(0, 0, 116, 116);
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const c = MAP[y][x];
+        if (c > 0 && !(c === 4 && state.gateOpened)) {
+          mCtx.fillStyle = c === 1 ? '#7c3f34' : c === 2 ? '#115e59' : c === 4 ? '#ef4444' : c === 5 ? '#6366f1' : '#334155';
+          mCtx.fillRect(x * ms, y * ms, ms - 0.5, ms - 0.5);
+        }
+      }
+    }
+    for (const ent of state.entities) {
+      if (!ent.active) continue;
+      if (ent.type === 'item' || ent.type === 'key') mCtx.fillStyle = '#facc15';
+      else if (ent.type === 'ally' || ent.converted) mCtx.fillStyle = '#38bdf8';
+      else if (ent.type === 'boss') mCtx.fillStyle = '#e879f9';
+      else if (ent.type === 'collider') mCtx.fillStyle = '#60a5fa';
+      else mCtx.fillStyle = '#4ade80';
+      mCtx.fillRect(ent.x * ms - 1.5, ent.y * ms - 1.5, 3, 3);
+    }
+    // Player
+    mCtx.fillStyle = '#ffffff';
+    mCtx.beginPath();
+    mCtx.arc(state.player.x * ms, state.player.y * ms, 2.5, 0, Math.PI * 2);
+    mCtx.fill();
+    mCtx.strokeStyle = '#ffffff';
+    mCtx.beginPath();
+    mCtx.moveTo(state.player.x * ms, state.player.y * ms);
+    mCtx.lineTo((state.player.x + Math.cos(state.player.dir) * 1.4) * ms, (state.player.y + Math.sin(state.player.dir) * 1.4) * ms);
+    mCtx.stroke();
+  }
+
+  function resetGame() {
+    state.quest = 1;
+    state.hp = 100;
+    state.hasGun = false;
+    state.hasKey = false;
+    state.gateOpened = false;
+    state.itemsCollected = 0;
+    state.chemistsConverted = 0;
+    state.bossDefeated = false;
+    state.startTime = Date.now();
+    state.player = { x: 2.5, y: 2.5, dir: 0, speed: 3.1, rotSpeed: 2.3 };
+    state.projectiles = [];
+    state.enemyProjectiles = [];
+    initEntities();
+    updateHUD();
+    startCutscene('intro');
+  }
+
+  let lastTime = 0;
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
+    lastTime = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  window.onload = () => {
+    resize();
+    resetGame();
+    requestAnimationFrame(loop);
+  };
+})();
+</script>
+</body>
+</html>
